@@ -1,0 +1,4 @@
+{
+  "click": { "sounds": ["pearlfinder:click"] },
+  "done": { "sounds": ["pearlfinder:done"] }
+}

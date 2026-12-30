@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "pearlfinder",
+  "version": "${version}",
+  "name": "Pearl Finder",
+  "description": "Shows where thrown ender pearls will land. Servers can disable it.",
+  "license": "CC0-1.0",
+  "environment": "client",
+  "entrypoints": { "client": ["com.pearlfinder.PearlFinder"] },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
