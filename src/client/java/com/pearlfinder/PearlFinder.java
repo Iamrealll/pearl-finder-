@@ -28,8 +28,8 @@ import java.util.Map;
 
 public class PearlFinder implements ClientModInitializer {
 	private static final int MAX_TICKS = 200;
-	/** How long a landing marker stays after the pearl is gone (5 seconds). */
-	private static final int LINGER_TICKS = 100;
+	/** How long a landing marker stays after the pearl is gone (2.5 seconds). */
+	private static final int LINGER_TICKS = 50;
 
 	private final Map<Integer, Trace> traces = new HashMap<>();
 	private boolean disabledByServer = false;
@@ -94,25 +94,61 @@ public class PearlFinder implements ClientModInitializer {
 			float fade = 1.0f - (clock - t.lastSeen) / (float) LINGER_TICKS;
 			List<Vec3> full = new ArrayList<>(t.flown);
 			full.addAll(t.path);
-			drawLine(client, full, fade);
+			drawTrail(client, full, 1.0f - fade);
 			if (t.landing == null) continue;
-			drawLine(client, List.of(t.landing, t.landing.add(0, 4, 0)), 1.0f);
+			drawRing(client, t.landing, visibility(1.0f, 1.0f - fade));
 		}
 	}
 
-	/** Glossy line with a soft glow around it. fade goes from 1 (solid) to 0 (gone). */
-	private void drawLine(Minecraft client, List<Vec3> path, float fade) {
+	/** Length of the soft edge of the wipe, as a part of the whole trail. */
+	private static final float SOFT_EDGE = 0.45f;
+
+	/**
+	 * How visible a spot on the trail is. along: 0 = throw point, 1 = ring.
+	 * progress: 0 = just landed, 1 = fully gone.
+	 */
+	private static float visibility(float along, float progress) {
+		float v = (along - progress * (1 + SOFT_EDGE) + SOFT_EDGE) / SOFT_EDGE;
+		v = Math.max(0, Math.min(1, v));
+		return v * v * (3 - 2 * v);
+	}
+
+	/** Fades the trail from the throw point toward the ring. */
+	private void drawTrail(Minecraft client, List<Vec3> path, float progress) {
+		int pieces = 4; // short pieces keep the gradient free of visible steps
+		int total = (path.size() - 1) * pieces;
+		for (int i = 0; i < total; i++) {
+			Vec3 from = path.get(i / pieces);
+			Vec3 step = path.get(i / pieces + 1).subtract(from);
+			Vec3 a = from.add(step.scale((i % pieces) / (double) pieces));
+			Vec3 b = from.add(step.scale((i % pieces + 1) / (double) pieces));
+			drawSegment(client, a, b, visibility((i + 0.5f) / total, progress));
+		}
+	}
+
+	/** One glossy piece of line with a soft glow. fade goes from 1 (solid) to 0 (gone). */
+	private void drawSegment(Minecraft client, Vec3 a, Vec3 b, float fade) {
+		if (fade <= 0) return;
 		int rgb = Settings.lineColor;
+		float thin = 0.3f + 0.7f * fade;
 		try (var ignored = client.collectPerTickGizmos()) {
-			for (int i = 1; i < path.size(); i++) {
-				Vec3 a = path.get(i - 1);
-				Vec3 b = path.get(i);
-				Gizmos.line(a, b, argb(0x14, fade, rgb), 22.0f);
-				Gizmos.line(a, b, argb(0x24, fade, rgb), 15.0f);
-				Gizmos.line(a, b, argb(0x48, fade, rgb), 9.0f);
-				Gizmos.line(a, b, argb(0xFF, fade, rgb), 4.0f);
-				Gizmos.line(a, b, argb(0xD0, fade, 0xFFFFFF), 1.2f);
-			}
+			Gizmos.line(a, b, argb(0x14, fade, rgb), 22.0f * thin);
+			Gizmos.line(a, b, argb(0x24, fade, rgb), 15.0f * thin);
+			Gizmos.line(a, b, argb(0x48, fade, rgb), 9.0f * thin);
+			Gizmos.line(a, b, argb(0xFF, fade, rgb), 4.0f * thin);
+			Gizmos.line(a, b, argb(0xD0, fade, 0xFFFFFF), 1.2f * thin);
+		}
+	}
+
+	/** Glowing ring lying just above the landing spot. It fades with the trail. */
+	private void drawRing(Minecraft client, Vec3 center, float fade) {
+		List<Vec3> ring = new ArrayList<>();
+		for (int i = 0; i <= 48; i++) {
+			double angle = i * Math.PI * 2 / 48;
+			ring.add(center.add(Math.cos(angle) * 0.8, 0.05, Math.sin(angle) * 0.8));
+		}
+		for (int i = 1; i < ring.size(); i++) {
+			drawSegment(client, ring.get(i - 1), ring.get(i), fade);
 		}
 	}
 
